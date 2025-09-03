@@ -8,9 +8,10 @@ class QuickActionsMenu extends StatelessWidget {
   final VoidCallback onSetStart;
   final VoidCallback onViewNPCs;
   final VoidCallback onViewCutscenes;
-  final VoidCallback onArrange;
   final VoidCallback onSetMainMap;
   final VoidCallback onViewMainMap;
+  final VoidCallback onArrange;
+  final VoidCallback onExportPDF; // Добавляем новый callback
 
   const QuickActionsMenu({
     super.key,
@@ -20,9 +21,10 @@ class QuickActionsMenu extends StatelessWidget {
     required this.onSetStart,
     required this.onViewNPCs,
     required this.onViewCutscenes,
-    required this.onArrange,
     required this.onSetMainMap,
     required this.onViewMainMap,
+    required this.onArrange,
+    required this.onExportPDF,
   });
 
   @override
@@ -85,6 +87,11 @@ class QuickActionsMenu extends StatelessWidget {
                 icon: Icons.auto_awesome,
                 label: 'Arrange',
                 onPressed: onArrange,
+              ),
+              _buildActionButton(
+                icon: Icons.picture_as_pdf,
+                label: 'Export PDF',
+                onPressed: onExportPDF,
               ),
             ],
           ),

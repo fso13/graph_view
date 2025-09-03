@@ -15,6 +15,9 @@ import '../widgets/cutscene_dialog.dart';
 import '../widgets/quick_actions_menu.dart';
 import '../widgets/event_details_dialog.dart';
 import 'save_load_screen.dart';
+import 'package:printing/printing.dart';
+import 'package:pdf/pdf.dart';
+import '../services/pdf_export_service.dart';
 
 class AdventureGraphScreen extends StatefulWidget {
   const AdventureGraphScreen({super.key});
@@ -587,24 +590,53 @@ class _AdventureGraphScreenState extends State<AdventureGraphScreen> {
     }
   }
 
-  void _showQuickActions(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      builder: (context) => QuickActionsMenu(
-        onAddEvent: () => _showAddEventDialog(context),
-        onAddNPC: () => _showAddNPCDialog(context),
-        onAddCutscene: () => _showAddCutsceneDialog(context),
-        onSetStart: () => _showSetStartEventDialog(context),
-        onViewNPCs: () => _showAllNPCsDialog(context),
-        onViewCutscenes: () => _showAllCutscenesDialog(context),
-        onSetMainMap: () => _setMainMapImage(context),
-        onViewMainMap: () => _viewMainMapImage(context),
-        onArrange: () => _arrangeNodes(
-          Provider.of<AdventureProvider>(context, listen: false),
-        ),
-      ),
+// Добавим метод экспорта
+// screens/adventure_graph_screen.dart
+void _exportToPDF(BuildContext context) async {
+  final provider = Provider.of<AdventureProvider>(context, listen: false);
+  
+  try {
+    final scaffoldMessenger = ScaffoldMessenger.of(context);
+    scaffoldMessenger.showSnackBar(
+      const SnackBar(content: Text('Generating PDF...')),
+    );
+
+    // Даем время для показа snackbar
+    await Future.delayed(const Duration(milliseconds: 100));
+
+    final pdf = await PDFExportService.generateAdventurePDF(provider);
+    
+    await Printing.layoutPdf(
+      onLayout: (PdfPageFormat format) async => pdf.save(),
+    );
+
+    scaffoldMessenger.showSnackBar(
+      const SnackBar(content: Text('PDF exported successfully!')),
+    );
+  } catch (e) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Error exporting PDF: $e')),
     );
   }
+}
+// Обновим вызов QuickActionsMenu
+void _showQuickActions(BuildContext context) {
+  showModalBottomSheet(
+    context: context,
+    builder: (context) => QuickActionsMenu(
+      onAddEvent: () => _showAddEventDialog(context),
+      onAddNPC: () => _showAddNPCDialog(context),
+      onAddCutscene: () => _showAddCutsceneDialog(context),
+      onSetStart: () => _showSetStartEventDialog(context),
+      onViewNPCs: () => _showAllNPCsDialog(context),
+      onViewCutscenes: () => _showAllCutscenesDialog(context),
+      onSetMainMap: () => _setMainMapImage(context),
+      onViewMainMap: () => _viewMainMapImage(context),
+      onArrange: () => _arrangeNodes(Provider.of<AdventureProvider>(context, listen: false)),
+      onExportPDF: () => _exportToPDF(context),
+    ),
+  );
+}
 
   void _showSetStartEventDialog(BuildContext context) {
     final provider = Provider.of<AdventureProvider>(context, listen: false);
