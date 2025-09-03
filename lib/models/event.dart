@@ -1,7 +1,6 @@
 // models/event.dart
 import 'dart:typed_data';
 import 'package:uuid/uuid.dart';
-import 'cutscene.dart';
 
 class Event {
   final String id;
