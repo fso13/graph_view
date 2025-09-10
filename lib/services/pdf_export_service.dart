@@ -272,79 +272,180 @@ class PDFExportService {
     }
 
     // Страница со всеми NPC
-    pdf.addPage(
-      pw.MultiPage(
-        build: (pw.Context context) {
-          return [
-            pw.Header(
-              level: 0,
-              child: pw.Text(
-                'NPC Directory',
-                style: pw.TextStyle(font: fontBold, fontSize: 20),
-              ),
+// Страница со всеми NPC с D&D характеристиками
+pdf.addPage(
+  pw.MultiPage(
+    build: (pw.Context context) {
+      return [
+        pw.Header(
+          level: 0,
+          child: pw.Text(
+            'NPC Directory - D&D Statistics',
+            style: pw.TextStyle(
+              font: fontBold,
+              fontSize: 20,
             ),
-            pw.SizedBox(height: 20),
+          ),
+        ),
+        pw.SizedBox(height: 20),
 
-            for (var npc in npcs)
-              pw.Container(
-                margin: const pw.EdgeInsets.only(bottom: 25),
-                child: pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+        for (var npc in npcs)
+          pw.Container(
+            margin: const pw.EdgeInsets.only(bottom: 30),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                // Basic Info
+                pw.Text(
+                  npc.name,
+                  style: pw.TextStyle(
+                    font: fontBold,
+                    fontSize: 18,
+                  ),
+                ),
+                pw.Text(
+                  npc.role,
+                  style: pw.TextStyle(
+                    font: font,
+                    fontSize: 14,
+                    color: PdfColors.grey,
+                  ),
+                ),
+                pw.SizedBox(height: 10),
+
+                if (npc.description.isNotEmpty)
+                  pw.Paragraph(
+                    text: npc.description,
+                    style: pw.TextStyle(font: font, fontSize: 12),
+                  ),
+
+                // D&D Statistics
+                pw.SizedBox(height: 15),
+                pw.Text(
+                  'D&D Statistics:',
+                  style: pw.TextStyle(
+                    font: fontBold,
+                    fontSize: 14,
+                  ),
+                ),
+                pw.SizedBox(height: 10),
+
+                // Ability Scores Table
+                pw.Table(
+                  border: pw.TableBorder.all(),
                   children: [
-                    pw.Text(
-                      npc.name,
-                      style: pw.TextStyle(font: fontBold, fontSize: 16),
+                    pw.TableRow(
+                      children: [
+                        pw.Padding(padding: const pw.EdgeInsets.all(4), child: pw.Text('AC', style: pw.TextStyle(font: fontBold))),
+                        pw.Padding(padding: const pw.EdgeInsets.all(4), child: pw.Text('HP', style: pw.TextStyle(font: fontBold))),
+                        pw.Padding(padding: const pw.EdgeInsets.all(4), child: pw.Text('Speed', style: pw.TextStyle(font: fontBold))),
+                      ],
                     ),
-                    pw.Text(
-                      npc.role,
-                      style: pw.TextStyle(
-                        font: font,
-                        fontSize: 12,
-                        color: PdfColors.grey,
-                      ),
+                    pw.TableRow(
+                      children: [
+                        pw.Padding(padding: const pw.EdgeInsets.all(4), child: pw.Text(npc.armorClass)),
+                        pw.Padding(padding: const pw.EdgeInsets.all(4), child: pw.Text(npc.hitPoints)),
+                        pw.Padding(padding: const pw.EdgeInsets.all(4), child: pw.Text(npc.speed)),
+                      ],
                     ),
-                    pw.SizedBox(height: 10),
+                  ],
+                ),
 
-                    if (npc.description.isNotEmpty)
-                      pw.Paragraph(
-                        text: npc.description,
-                        style: pw.TextStyle(font: font, fontSize: 12),
-                      ),
+                pw.SizedBox(height: 10),
+                pw.Text('Ability Scores:', style: pw.TextStyle(font: fontBold, fontSize: 12)),
+                pw.Table(
+                  border: pw.TableBorder.all(),
+                  children: [
+                    pw.TableRow(
+                      children: [
+                        pw.Padding(padding: const pw.EdgeInsets.all(2), child: pw.Text('STR', style: pw.TextStyle(font: fontBold))),
+                        pw.Padding(padding: const pw.EdgeInsets.all(2), child: pw.Text('DEX', style: pw.TextStyle(font: fontBold))),
+                        pw.Padding(padding: const pw.EdgeInsets.all(2), child: pw.Text('CON', style: pw.TextStyle(font: fontBold))),
+                        pw.Padding(padding: const pw.EdgeInsets.all(2), child: pw.Text('INT', style: pw.TextStyle(font: fontBold))),
+                        pw.Padding(padding: const pw.EdgeInsets.all(2), child: pw.Text('WIS', style: pw.TextStyle(font: fontBold))),
+                        pw.Padding(padding: const pw.EdgeInsets.all(2), child: pw.Text('CHA', style: pw.TextStyle(font: fontBold))),
+                      ],
+                    ),
+                    pw.TableRow(
+                      children: [
+                        pw.Padding(padding: const pw.EdgeInsets.all(2), child: pw.Text(npc.strength)),
+                        pw.Padding(padding: const pw.EdgeInsets.all(2), child: pw.Text(npc.dexterity)),
+                        pw.Padding(padding: const pw.EdgeInsets.all(2), child: pw.Text(npc.constitution)),
+                        pw.Padding(padding: const pw.EdgeInsets.all(2), child: pw.Text(npc.intelligence)),
+                        pw.Padding(padding: const pw.EdgeInsets.all(2), child: pw.Text(npc.wisdom)),
+                        pw.Padding(padding: const pw.EdgeInsets.all(2), child: pw.Text(npc.charisma)),
+                      ],
+                    ),
+                  ],
+                ),
 
-                    if (npc.images.isNotEmpty) ...[
-                      pw.SizedBox(height: 10),
-                      pw.Text(
-                        'Images:',
-                        style: pw.TextStyle(font: fontBold, fontSize: 12),
-                      ),
-                      pw.SizedBox(height: 5),
-                      for (var imageData in npc.images.take(3))
+                // Other D&D fields
+                if (npc.savingThrows.isNotEmpty) ...[
+                  pw.SizedBox(height: 10),
+                  pw.Text('Saving Throws:', style: pw.TextStyle(font: fontBold, fontSize: 12)),
+                  pw.Paragraph(text: npc.savingThrows, style: pw.TextStyle(font: font, fontSize: 11)),
+                ],
+
+                if (npc.skills.isNotEmpty) ...[
+                  pw.SizedBox(height: 5),
+                  pw.Text('Skills:', style: pw.TextStyle(font: fontBold, fontSize: 12)),
+                  pw.Paragraph(text: npc.skills, style: pw.TextStyle(font: font, fontSize: 11)),
+                ],
+
+                if (npc.abilities.isNotEmpty) ...[
+                  pw.SizedBox(height: 5),
+                  pw.Text('Abilities:', style: pw.TextStyle(font: fontBold, fontSize: 12)),
+                  pw.Paragraph(text: npc.abilities, style: pw.TextStyle(font: font, fontSize: 11)),
+                ],
+
+                if (npc.attacks.isNotEmpty) ...[
+                  pw.SizedBox(height: 5),
+                  pw.Text('Attacks:', style: pw.TextStyle(font: fontBold, fontSize: 12)),
+                  pw.Paragraph(text: npc.attacks, style: pw.TextStyle(font: font, fontSize: 11)),
+                ],
+
+                if (npc.spells.isNotEmpty) ...[
+                  pw.SizedBox(height: 5),
+                  pw.Text('Spells:', style: pw.TextStyle(font: fontBold, fontSize: 12)),
+                  pw.Paragraph(text: npc.spells, style: pw.TextStyle(font: font, fontSize: 11)),
+                ],
+
+                // Images
+                if (npc.images.isNotEmpty) ...[
+                  pw.SizedBox(height: 10),
+                  pw.Text(
+                    'Images:',
+                    style: pw.TextStyle(
+                      font: fontBold,
+                      fontSize: 12,
+                    ),
+                  ),
+                  pw.SizedBox(height: 5),
+                  pw.Wrap(
+                    spacing: 5,
+                    runSpacing: 5,
+                    children: [
+                      for (var imageData in npc.images.take(2))
                         pw.Container(
-                          width: double.infinity,
-                          margin: const pw.EdgeInsets.only(bottom: 10),
-                          child: pw.Center(
-                            child: pw.Container(
-                              constraints: const pw.BoxConstraints(
-                                maxWidth: 100,
-                                maxHeight: 200,
-                              ),
-                              child: pw.Image(
-                                pw.MemoryImage(imageData),
-                                fit: pw.BoxFit.contain,
-                              ),
-                            ),
+                          width: 100,
+                          height: 100,
+                          child: pw.Image(
+                            pw.MemoryImage(imageData),
+                            fit: pw.BoxFit.cover,
                           ),
                         ),
                     ],
+                  ),
+                ],
 
-                    pw.Divider(),
-                  ],
-                ),
-              ),
-          ];
-        },
-      ),
-    );
+                pw.Divider(),
+              ],
+            ),
+          ),
+      ];
+    },
+  ),
+);
 
     return pdf;
   }

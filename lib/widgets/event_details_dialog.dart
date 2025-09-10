@@ -345,9 +345,9 @@ class _EventDetailsDialogState extends State<EventDetailsDialog> {
                 onChanged: (selected) {
                   setState(() {
                     if (selected == true) {
-                      _selectedNPCs.add(npc.id);
+                      _selectedNPCs = List.from(_selectedNPCs)..add(npc.id);
                     } else {
-                      _selectedNPCs.remove(npc.id);
+                      _selectedNPCs = List.from(_selectedNPCs)..remove(npc.id);
                     }
                   });
                 },
@@ -391,12 +391,15 @@ class _EventDetailsDialogState extends State<EventDetailsDialog> {
                     : null,
                 trailing: Checkbox(
                   value: _selectedCutscenes.contains(cutscene.id),
+                  // В onChanged чекбокса Cutscenes:
                   onChanged: (selected) {
                     setState(() {
                       if (selected == true) {
-                        _selectedCutscenes.add(cutscene.id);
+                        _selectedCutscenes = List.from(_selectedCutscenes)
+                          ..add(cutscene.id);
                       } else {
-                        _selectedCutscenes.remove(cutscene.id);
+                        _selectedCutscenes = List.from(_selectedCutscenes)
+                          ..remove(cutscene.id);
                       }
                     });
                   },
@@ -451,10 +454,13 @@ class _EventDetailsDialogState extends State<EventDetailsDialog> {
                       onChanged: (selected) {
                         setState(() {
                           if (selected == true) {
-                            _selectedNextEvents.add(targetEvent.id);
+                            _selectedNextEvents = List.from(_selectedNextEvents)
+                              ..add(targetEvent.id);
                           } else {
-                            _selectedNextEvents.remove(targetEvent.id);
-                            _connectionTexts.remove(targetEvent.id);
+                            _selectedNextEvents = List.from(_selectedNextEvents)
+                              ..remove(targetEvent.id);
+                            _connectionTexts = Map.from(_connectionTexts)
+                              ..remove(targetEvent.id);
                           }
                         });
                       },

@@ -131,24 +131,48 @@ Future<void> loadGame(String saveId) async {
     notifyListeners();
   }
 
-void updateEvent(String id, Event event) {
+// providers/adventure_provider.dart
+void updateEvent(String id, Event newEvent) {
   if (_events.containsKey(id)) {
-    _events[id] = event;
+    // Создаем полностью новый объект Event
+    final updatedEvent = Event(
+      id: newEvent.id,
+      title: newEvent.title,
+      description: newEvent.description,
+      connectionTexts: Map.from(newEvent.connectionTexts),
+      nextEventIds: List.from(newEvent.nextEventIds),
+      npcIds: List.from(newEvent.npcIds),
+      cutsceneIds: List.from(newEvent.cutsceneIds),
+      images: List.from(newEvent.images),
+    );
+    _events[id] = updatedEvent;
     notifyListeners();
   }
 }
-
-  void deleteEvent(String id) {
-    _events.remove(id);
-    // Remove references from other events
-    for (var event in _events.values) {
-      event.nextEventIds.remove(id);
+void deleteEvent(String id) {
+  _events.remove(id);
+  // Remove references from other events - создаем новые списки
+  for (var event in _events.values) {
+    if (event.nextEventIds.contains(id)) {
+      final updatedNextEvents = List<String>.from(event.nextEventIds)..remove(id);
+      final updatedEvent = Event(
+        id: event.id,
+        title: event.title,
+        description: event.description,
+        connectionTexts: Map.from(event.connectionTexts),
+        nextEventIds: updatedNextEvents,
+        npcIds: List.from(event.npcIds),
+        cutsceneIds: List.from(event.cutsceneIds),
+        images: List.from(event.images),
+      );
+      _events[event.id] = updatedEvent;
     }
-    if (_startEventId == id) {
-      _startEventId = null;
-    }
-    notifyListeners();
   }
+  if (_startEventId == id) {
+    _startEventId = null;
+  }
+  notifyListeners();
+}
 
   void addEventImage(String eventId, Uint8List image) {
     if (_events.containsKey(eventId)) {
@@ -175,14 +199,27 @@ void updateEvent(String id, Event event) {
     notifyListeners();
   }
 
-  void deleteNPC(String id) {
-    _npcs.remove(id);
-    // Remove NPC from events
-    for (var event in _events.values) {
-      event.npcIds.remove(id);
+void deleteNPC(String id) {
+  _npcs.remove(id);
+  // Remove NPC from events - создаем новые списки
+  for (var event in _events.values) {
+    if (event.npcIds.contains(id)) {
+      final updatedNpcIds = List<String>.from(event.npcIds)..remove(id);
+      final updatedEvent = Event(
+        id: event.id,
+        title: event.title,
+        description: event.description,
+        connectionTexts: Map.from(event.connectionTexts),
+        nextEventIds: List.from(event.nextEventIds),
+        npcIds: updatedNpcIds,
+        cutsceneIds: List.from(event.cutsceneIds),
+        images: List.from(event.images),
+      );
+      _events[event.id] = updatedEvent;
     }
-    notifyListeners();
   }
+  notifyListeners();
+}
 
   void addNPCImage(String npcId, Uint8List image) {
     if (_npcs.containsKey(npcId)) {
@@ -209,14 +246,27 @@ void updateEvent(String id, Event event) {
     notifyListeners();
   }
 
-  void deleteCutscene(String id) {
-    _cutscenes.remove(id);
-    // Remove cutscene from events
-    for (var event in _events.values) {
-      event.cutsceneIds.remove(id);
+void deleteCutscene(String id) {
+  _cutscenes.remove(id);
+  // Remove cutscene from events - создаем новые списки
+  for (var event in _events.values) {
+    if (event.cutsceneIds.contains(id)) {
+      final updatedCutsceneIds = List<String>.from(event.cutsceneIds)..remove(id);
+      final updatedEvent = Event(
+        id: event.id,
+        title: event.title,
+        description: event.description,
+        connectionTexts: Map.from(event.connectionTexts),
+        nextEventIds: List.from(event.nextEventIds),
+        npcIds: List.from(event.npcIds),
+        cutsceneIds: updatedCutsceneIds,
+        images: List.from(event.images),
+      );
+      _events[event.id] = updatedEvent;
     }
-    notifyListeners();
   }
+  notifyListeners();
+}
 
   void addCutsceneImage(String cutsceneId, Uint8List image) {
     if (_cutscenes.containsKey(cutsceneId)) {

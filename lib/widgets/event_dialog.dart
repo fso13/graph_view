@@ -17,7 +17,7 @@ class EventDialog extends StatefulWidget {
 class _EventDialogState extends State<EventDialog> {
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
-  List<Uint8List> _images = [];
+  final List<Uint8List> _images = [];
   final ImagePicker _picker = ImagePicker();
 
   Future<void> _pickImage() async {

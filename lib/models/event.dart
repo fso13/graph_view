@@ -61,7 +61,11 @@ class Event {
     return connectionTexts[targetEventId] ?? '';
   }
 
-  void setConnectionText(String targetEventId, String text) {
-    connectionTexts[targetEventId] = text;
-  }
+// models/event.dart
+void setConnectionText(String targetEventId, String text) {
+  // Создаем новую map вместо изменения существующей
+  final newConnectionTexts = Map<String, String>.from(connectionTexts);
+  newConnectionTexts[targetEventId] = text;
+  connectionTexts = newConnectionTexts;
+}
 }

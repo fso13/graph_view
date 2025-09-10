@@ -1,5 +1,6 @@
 // screens/adventure_graph_screen.dart
 import 'dart:math';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:graphview/graphview.dart';
 import 'package:image_picker/image_picker.dart';
@@ -66,30 +67,161 @@ class _AdventureGraphScreenState extends State<AdventureGraphScreen> {
 
     final oldPositions = Map<String, Offset>.from(nodePositions);
 
-    // Добавляем все события в граф
-    for (var event in provider.events.values) {
-      graph.addNode(Node.Id(event.id));
-    }
+    // Строим граф с учетом иерархии
+    _buildGraphHierarchy(provider);
 
-    // Строим связи между событиями
-    for (var event in provider.events.values) {
-      final eventNode = Node.Id(event.id);
+    _initializeNodePositions(provider, oldPositions, centerOnStart);
+  }
 
-      for (var nextEventId in event.nextEventIds) {
-        if (provider.events.containsKey(nextEventId)) {
-          final nextEventNode = Node.Id(nextEventId);
-          graph.addEdge(eventNode, nextEventNode);
+  // screens/adventure_graph_screen.dart
+  void _buildGraphHierarchy(AdventureProvider provider) {
+    final visited = <String>{};
+    final levels = <int, List<String>>{};
+
+    // Определяем уровни иерархии (теперь это колонки)
+    void assignLevels(String eventId, int level) {
+      if (visited.contains(eventId)) return;
+      visited.add(eventId);
+
+      if (!levels.containsKey(level)) {
+        levels[level] = [];
+      }
+      levels[level]!.add(eventId);
+
+      final event = provider.events[eventId];
+      if (event != null) {
+        for (var nextEventId in event.nextEventIds) {
+          assignLevels(
+            nextEventId,
+            level + 1,
+          ); // Следующий уровень - следующая колонка
         }
       }
     }
 
-    _initializeNodePositions(provider, oldPositions);
+    // Начинаем со стартового события или первого доступного
+    if (provider.startEventId != null &&
+        provider.events.containsKey(provider.startEventId)) {
+      assignLevels(provider.startEventId!, 0);
+    } else if (provider.events.isNotEmpty) {
+      assignLevels(provider.events.keys.first, 0);
+    }
 
-    // Центрируем на стартовом событии после построения графа
-    if (centerOnStart && mounted) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _centerOnStartEvent(provider);
-      });
+    // Добавляем узлы в граф
+    for (var levelEvents in levels.values) {
+      for (var eventId in levelEvents) {
+        graph.addNode(Node.Id(eventId));
+      }
+    }
+
+    // Добавляем связи
+    for (var event in provider.events.values) {
+      final sourceNode = Node.Id(event.id);
+      for (var nextEventId in event.nextEventIds) {
+        if (provider.events.containsKey(nextEventId)) {
+          final targetNode = Node.Id(nextEventId);
+          graph.addEdge(sourceNode, targetNode);
+        }
+      }
+    }
+  }
+
+  void _initializeNodePositions(
+    AdventureProvider provider,
+    Map<String, Offset> oldPositions,
+    bool centerOnStart,
+  ) {
+    final nodes = graph.nodes.toList();
+
+    // Определяем уровни (колонки)
+    final levels = _calculateLevels(provider);
+    final levelWidths = _calculateLevelWidths(levels, provider);
+
+    double currentX = 100; // Начальная позиция X
+
+    for (var levelEntry in levels.entries) {
+      final level = levelEntry.key;
+      final eventIds = levelEntry.value;
+
+      final levelHeight = _graphSize.height - 2400; // Высота с отступами
+      final nodeHeight = 60; // Высота узла
+      final spacing =
+          (levelHeight - (eventIds.length * nodeHeight)) /
+          (eventIds.length + 1);
+
+      double currentY = spacing + 100; // Начальная позиция Y с отступом
+
+      for (var eventId in eventIds) {
+        if (oldPositions.containsKey(eventId)) {
+          // Сохраняем старую позицию
+          nodePositions[eventId] = oldPositions[eventId]!;
+        } else {
+          // Располагаем узлы по колонкам слева направо
+          final position = Offset(currentX, currentY);
+          nodePositions[eventId] = position;
+          currentY += nodeHeight + spacing;
+        }
+      }
+
+      currentX += levelWidths[level]!; // Отступ между колонками
+    }
+
+    // Центрируем по вертикали
+    _centerVertically(provider);
+  }
+
+  Map<int, double> _calculateLevelWidths(
+    Map<int, List<String>> levels,
+    AdventureProvider provider,
+  ) {
+    final levelWidths = <int, double>{};
+    const baseWidth = 100.0; // Базовая ширина узла
+    const horizontalSpacing = 40.0; // Пространство для текста
+
+    for (var entry in levels.entries) {
+      final level = entry.key;
+      final events = entry.value;
+
+      // Ширина уровня зависит от самого широкого узла
+      double maxWidth = baseWidth;
+      for (var eventId in events) {
+        final event = provider.events[eventId];
+        if (event != null) {
+          // Учитываем длину названия и количество контента
+          final titleLength = event.title.length * 6; // Примерная ширина текста
+          final contentComplexity =
+              (event.npcIds.length + event.cutsceneIds.length) * 6;
+          maxWidth = math.max(
+            maxWidth,
+            baseWidth + titleLength + contentComplexity,
+          );
+        }
+      }
+
+      levelWidths[level] = maxWidth + horizontalSpacing;
+    }
+
+    return levelWidths;
+  }
+
+  void _centerVertically(AdventureProvider provider) {
+    // Находим общие границы всех узлов
+    double minY = double.infinity;
+    double maxY = 0;
+
+    for (var position in nodePositions.values) {
+      minY = math.min(minY, position.dy);
+      maxY = math.max(maxY, position.dy);
+    }
+
+    final totalHeight = maxY - minY;
+    final centerY = _graphSize.height / 2;
+    final offsetY = centerY - (minY + totalHeight / 2);
+
+    // Центрируем все узлы по вертикали
+    for (var entry in nodePositions.entries) {
+      final newY = nodePositions[entry.key]!.dy + offsetY;
+      nodePositions[entry.key] = Offset(nodePositions[entry.key]!.dx, newY);
     }
   }
 
@@ -136,32 +268,43 @@ class _AdventureGraphScreenState extends State<AdventureGraphScreen> {
     }
   }
 
-  void _initializeNodePositions(
-    AdventureProvider provider,
-    Map<String, Offset> oldPositions,
-  ) {
-    final nodes = graph.nodes;
-    final center = Offset(_graphSize.width / 2, _graphSize.height / 2);
+  Map<int, List<String>> _calculateLevels(AdventureProvider provider) {
+    final levels = <int, List<String>>{};
+    final visited = <String>{};
 
-    for (var node in nodes) {
-      final eventId = node.key?.value;
-      if (eventId != null) {
-        // Сохраняем старую позицию или создаем новую
-        if (oldPositions.containsKey(eventId)) {
-          nodePositions[eventId] = oldPositions[eventId]!;
-        } else {
-          // Распределяем узлы по кругу для начального размещения
-          final index = nodes.toList().indexOf(node);
-          final angle = 2 * 3.14159 * index / nodes.length;
-          final radius = 400.0;
-          final position = Offset(
-            center.dx + radius * cos(angle),
-            center.dy + radius * sin(angle),
-          );
-          nodePositions[eventId] = position;
+    void traverse(String eventId, int level) {
+      if (visited.contains(eventId)) return;
+      visited.add(eventId);
+
+      if (!levels.containsKey(level)) {
+        levels[level] = [];
+      }
+      levels[level]!.add(eventId);
+
+      final event = provider.events[eventId];
+      if (event != null) {
+        for (var nextEventId in event.nextEventIds) {
+          traverse(nextEventId, level + 1);
         }
       }
     }
+
+    // Начинаем обход
+    if (provider.startEventId != null) {
+      traverse(provider.startEventId!, 0);
+    }
+
+    // Добавляем несвязанные события
+    for (var event in provider.events.values) {
+      if (!visited.contains(event.id)) {
+        if (!levels.containsKey(0)) {
+          levels[0] = [];
+        }
+        levels[0]!.add(event.id);
+      }
+    }
+
+    return levels;
   }
 
   Offset _getNodePosition(Node node) {
@@ -297,18 +440,28 @@ class _AdventureGraphScreenState extends State<AdventureGraphScreen> {
     showDialog(
       context: context,
       builder: (context) => NPCDialog(
-        onSave: (name, description, role, images) {
+        onSave: (npc) {
           final provider = Provider.of<AdventureProvider>(
             context,
             listen: false,
           );
-          final npc = NPC(
-            name: name,
-            description: description,
-            role: role,
-            images: images,
-          );
           provider.addNPC(npc);
+        },
+      ),
+    );
+  }
+
+  void _showEditNPCDialog(BuildContext context, NPC npc) {
+    showDialog(
+      context: context,
+      builder: (context) => NPCDialog(
+        initialNPC: npc,
+        onSave: (updatedNPC) {
+          final provider = Provider.of<AdventureProvider>(
+            context,
+            listen: false,
+          );
+          provider.updateNPC(npc.id, updatedNPC);
         },
       ),
     );
@@ -368,19 +521,21 @@ class _AdventureGraphScreenState extends State<AdventureGraphScreen> {
     );
   }
 
-  void _showAllNPCsDialog(BuildContext context) {
-    final provider = Provider.of<AdventureProvider>(context, listen: false);
-    final npcs = provider.npcs.values.toList();
+void _showAllNPCsDialog(BuildContext context) {
+  final provider = Provider.of<AdventureProvider>(context, listen: false);
+  final npcs = provider.npcs.values.toList();
 
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('All NPCs'),
-        content: SizedBox(
-          width: 300,
-          child: npcs.isEmpty
-              ? const Text('No NPCs available')
-              : ListView.builder(
+  showDialog(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('All NPCs'),
+      content: SizedBox(
+        width: 400,
+        child: npcs.isEmpty
+            ? const Text('No NPCs available')
+            : ConstrainedBox( // Ограничиваем высоту
+                constraints: const BoxConstraints(maxHeight: 400),
+                child: ListView.builder(
                   shrinkWrap: true,
                   itemCount: npcs.length,
                   itemBuilder: (context, index) {
@@ -396,81 +551,248 @@ class _AdventureGraphScreenState extends State<AdventureGraphScreen> {
                           : const Icon(Icons.person),
                       title: Text(npc.name),
                       subtitle: Text(npc.role),
-                      trailing: IconButton(
-                        icon: const Icon(Icons.delete, size: 20),
-                        onPressed: () {
-                          provider.deleteNPC(npc.id);
-                          Navigator.pop(context);
-                          _showAllNPCsDialog(context);
-                        },
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            icon: const Icon(Icons.edit, size: 20),
+                            onPressed: () {
+                              Navigator.pop(context);
+                              _showEditNPCDialog(context, npc);
+                            },
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.delete, size: 20),
+                            onPressed: () {
+                              provider.deleteNPC(npc.id);
+                              Navigator.pop(context);
+                              _showAllNPCsDialog(context);
+                            },
+                          ),
+                        ],
                       ),
                       onTap: () => _viewNPCDetails(context, npc),
                     );
                   },
                 ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
-          ),
-        ],
+              ),
       ),
-    );
-  }
-
-  void _viewNPCDetails(BuildContext context, NPC npc) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(npc.name),
-        content: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (npc.images.isNotEmpty)
-                SizedBox(
-                  height: 200,
-                  child: PageView.builder(
-                    itemCount: npc.images.length,
-                    itemBuilder: (context, index) {
-                      return Image.memory(npc.images[index]);
-                    },
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close'),
+        ),
+      ],
+    ),
+  );
+}
+ void _viewNPCDetails(BuildContext context, NPC npc) {
+  showDialog(
+    context: context,
+    builder: (context) => Dialog(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 400, maxHeight: 600),
+        child: SingleChildScrollView( // Добавляем прокрутку
+          child: Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  npc.name,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
-              const SizedBox(height: 16),
-              Text('Role: ${npc.role}'),
-              const SizedBox(height: 8),
-              if (npc.description.isNotEmpty) ...[
-                Text('Description: ${npc.description}'),
                 const SizedBox(height: 8),
+                Text('Role: ${npc.role}'),
+
+                if (npc.images.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    height: 200,
+                    child: PageView.builder(
+                      itemCount: npc.images.length,
+                      itemBuilder: (context, index) {
+                        return Image.memory(npc.images[index]);
+                      },
+                    ),
+                  ),
+                ],
+
+                const SizedBox(height: 16),
+
+                // D&D характеристики
+                if (npc.armorClass.isNotEmpty ||
+                    npc.hitPoints.isNotEmpty ||
+                    npc.speed.isNotEmpty)
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'D&D Stats:',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      if (npc.armorClass.isNotEmpty)
+                        Text('AC: ${npc.armorClass}'),
+                      if (npc.hitPoints.isNotEmpty)
+                        Text('HP: ${npc.hitPoints}'),
+                      if (npc.speed.isNotEmpty) Text('Speed: ${npc.speed}'),
+                      const SizedBox(height: 8),
+                    ],
+                  ),
+
+                // Ability scores
+                if (npc.strength.isNotEmpty ||
+                    npc.dexterity.isNotEmpty ||
+                    npc.constitution.isNotEmpty ||
+                    npc.intelligence.isNotEmpty ||
+                    npc.wisdom.isNotEmpty ||
+                    npc.charisma.isNotEmpty)
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Ability Scores:',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      Wrap(
+                        spacing: 16,
+                        children: [
+                          if (npc.strength.isNotEmpty)
+                            Text('STR: ${npc.strength}'),
+                          if (npc.dexterity.isNotEmpty)
+                            Text('DEX: ${npc.dexterity}'),
+                          if (npc.constitution.isNotEmpty)
+                            Text('CON: ${npc.constitution}'),
+                          if (npc.intelligence.isNotEmpty)
+                            Text('INT: ${npc.intelligence}'),
+                          if (npc.wisdom.isNotEmpty) Text('WIS: ${npc.wisdom}'),
+                          if (npc.charisma.isNotEmpty)
+                            Text('CHA: ${npc.charisma}'),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                  ),
+
+                // Other D&D fields
+                if (npc.savingThrows.isNotEmpty)
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Saving Throws:',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      Text(npc.savingThrows),
+                      const SizedBox(height: 8),
+                    ],
+                  ),
+
+                if (npc.skills.isNotEmpty)
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Skills:',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      Text(npc.skills),
+                      const SizedBox(height: 8),
+                    ],
+                  ),
+
+                if (npc.abilities.isNotEmpty)
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Abilities:',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      Text(npc.abilities),
+                      const SizedBox(height: 8),
+                    ],
+                  ),
+
+                if (npc.attacks.isNotEmpty)
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Attacks:',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      Text(npc.attacks),
+                      const SizedBox(height: 8),
+                    ],
+                  ),
+
+                if (npc.spells.isNotEmpty)
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Spells:',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      Text(npc.spells),
+                      const SizedBox(height: 8),
+                    ],
+                  ),
+
+                if (npc.description.isNotEmpty) ...[
+                  const Text(
+                    'Description:',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  Text(npc.description),
+                ],
+
+                const SizedBox(height: 16),
+
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: () {
+                        Navigator.pop(context);
+                        _showEditNPCDialog(context, npc);
+                      },
+                      child: const Text('Edit'),
+                    ),
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Close'),
+                    ),
+                  ],
+                ),
               ],
-            ],
+            ),
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
-          ),
-        ],
       ),
-    );
-  }
+    ),
+  );
+}
+void _showAllCutscenesDialog(BuildContext context) {
+  final provider = Provider.of<AdventureProvider>(context, listen: false);
+  final cutscenes = provider.cutscenes.values.toList();
 
-  void _showAllCutscenesDialog(BuildContext context) {
-    final provider = Provider.of<AdventureProvider>(context, listen: false);
-    final cutscenes = provider.cutscenes.values.toList();
-
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('All Cutscenes'),
-        content: SizedBox(
-          width: 300,
-          child: cutscenes.isEmpty
-              ? const Text('No cutscenes available')
-              : ListView.builder(
+  showDialog(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('All Cutscenes'),
+      content: SizedBox(
+        width: 300,
+        child: cutscenes.isEmpty
+            ? const Text('No cutscenes available')
+            : ConstrainedBox( // Ограничиваем высоту
+                constraints: const BoxConstraints(maxHeight: 400),
+                child: ListView.builder(
                   shrinkWrap: true,
                   itemCount: cutscenes.length,
                   itemBuilder: (context, index) {
@@ -503,58 +825,126 @@ class _AdventureGraphScreenState extends State<AdventureGraphScreen> {
                     );
                   },
                 ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
-          ),
-        ],
+              ),
       ),
-    );
-  }
-
-  void _viewCutsceneDetails(BuildContext context, Cutscene cutscene) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(cutscene.title),
-        content: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (cutscene.images.isNotEmpty)
-                SizedBox(
-                  height: 200,
-                  child: PageView.builder(
-                    itemCount: cutscene.images.length,
-                    itemBuilder: (context, index) {
-                      return Image.memory(cutscene.images[index]);
-                    },
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close'),
+        ),
+      ],
+    ),
+  );
+}
+  // Замените _viewCutsceneDetails на эту версию:
+void _viewCutsceneDetails(BuildContext context, Cutscene cutscene) {
+  showDialog(
+    context: context,
+    builder: (context) => Dialog(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 500, maxHeight: 700),
+        child: SingleChildScrollView( // Добавляем прокрутку
+          child: Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  cutscene.title,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
-              const SizedBox(height: 16),
-              if (cutscene.description.isNotEmpty) ...[
-                Text(cutscene.description),
+
+                if (cutscene.images.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    height: 200,
+                    child: PageView.builder(
+                      itemCount: cutscene.images.length,
+                      itemBuilder: (context, index) {
+                        return Image.memory(cutscene.images[index]);
+                      },
+                    ),
+                  ),
+                ],
+
                 const SizedBox(height: 16),
-              ],
-              if (cutscene.dialogue.isNotEmpty) ...[
-                const Text(
-                  'Dialogue:',
-                  style: TextStyle(fontWeight: FontWeight.bold),
+
+                if (cutscene.description.isNotEmpty) ...[
+                  const Text(
+                    'Description:',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  Text(cutscene.description),
+                  const SizedBox(height: 16),
+                ],
+
+                if (cutscene.dialogue.isNotEmpty) ...[
+                  const Text(
+                    'Dialogue:',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.grey[100],
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      cutscene.dialogue,
+                      style: const TextStyle(fontStyle: FontStyle.italic),
+                    ),
+                  ),
+                ],
+
+                const SizedBox(height: 16),
+
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: () {
+                        Navigator.pop(context);
+                        _editCutscene(cutscene);
+                      },
+                      child: const Text('Edit'),
+                    ),
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Close'),
+                    ),
+                  ],
                 ),
-                Text(cutscene.dialogue),
-                const SizedBox(height: 16),
               ],
-            ],
+            ),
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
-          ),
-        ],
+      ),
+    ),
+  );
+}
+  void _editCutscene(Cutscene cutscene) {
+    showDialog(
+      context: context,
+      builder: (context) => CutsceneDialog(
+        initialCutscene: cutscene,
+        onSave: (title, description, dialogue, images) {
+          final updatedCutscene = Cutscene(
+            id: cutscene.id,
+            title: title,
+            description: description,
+            dialogue: dialogue,
+            images: images,
+          );
+          final provider = Provider.of<AdventureProvider>(
+            context,
+            listen: false,
+          );
+          provider.updateCutscene(cutscene.id, updatedCutscene);
+        },
       ),
     );
   }
@@ -574,6 +964,7 @@ class _AdventureGraphScreenState extends State<AdventureGraphScreen> {
     }
   }
 
+  // Замените _viewMainMapImage на эту версию:
   void _viewMainMapImage(BuildContext context) {
     final provider = Provider.of<AdventureProvider>(context, listen: false);
     final mainMapImage = provider.mainMapImage;
@@ -581,7 +972,17 @@ class _AdventureGraphScreenState extends State<AdventureGraphScreen> {
     if (mainMapImage != null) {
       showDialog(
         context: context,
-        builder: (context) => Dialog(child: Image.memory(mainMapImage)),
+        builder: (context) => Dialog(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 800, maxHeight: 800),
+            child: InteractiveViewer(
+              boundaryMargin: const EdgeInsets.all(20),
+              minScale: 0.1,
+              maxScale: 4.0,
+              child: Image.memory(mainMapImage),
+            ),
+          ),
+        ),
       );
     } else {
       ScaffoldMessenger.of(
@@ -590,67 +991,72 @@ class _AdventureGraphScreenState extends State<AdventureGraphScreen> {
     }
   }
 
-// Добавим метод экспорта
-// screens/adventure_graph_screen.dart
-void _exportToPDF(BuildContext context) async {
-  final provider = Provider.of<AdventureProvider>(context, listen: false);
-  
-  try {
-    final scaffoldMessenger = ScaffoldMessenger.of(context);
-    scaffoldMessenger.showSnackBar(
-      const SnackBar(content: Text('Generating PDF...')),
-    );
+  // Добавим метод экспорта
+  // screens/adventure_graph_screen.dart
+  void _exportToPDF(BuildContext context) async {
+    final provider = Provider.of<AdventureProvider>(context, listen: false);
 
-    // Даем время для показа snackbar
-    await Future.delayed(const Duration(milliseconds: 100));
+    try {
+      final scaffoldMessenger = ScaffoldMessenger.of(context);
+      scaffoldMessenger.showSnackBar(
+        const SnackBar(content: Text('Generating PDF...')),
+      );
 
-    final pdf = await PDFExportService.generateAdventurePDF(provider);
-    
-    await Printing.layoutPdf(
-      onLayout: (PdfPageFormat format) async => pdf.save(),
-    );
+      // Даем время для показа snackbar
+      await Future.delayed(const Duration(milliseconds: 100));
 
-    scaffoldMessenger.showSnackBar(
-      const SnackBar(content: Text('PDF exported successfully!')),
-    );
-  } catch (e) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Error exporting PDF: $e')),
+      final pdf = await PDFExportService.generateAdventurePDF(provider);
+
+      await Printing.layoutPdf(
+        onLayout: (PdfPageFormat format) async => pdf.save(),
+      );
+
+      scaffoldMessenger.showSnackBar(
+        const SnackBar(content: Text('PDF exported successfully!')),
+      );
+    } catch (e) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Error exporting PDF: $e')));
+    }
+  }
+
+  // Обновим вызов QuickActionsMenu
+  void _showQuickActions(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      builder: (context) => QuickActionsMenu(
+        onAddEvent: () => _showAddEventDialog(context),
+        onAddNPC: () => _showAddNPCDialog(context), // Исправленный вызов
+        onAddCutscene: () => _showAddCutsceneDialog(context),
+        onSetStart: () => _showSetStartEventDialog(context),
+        onViewNPCs: () => _showAllNPCsDialog(context),
+        onViewCutscenes: () => _showAllCutscenesDialog(context),
+        onSetMainMap: () => _setMainMapImage(context),
+        onViewMainMap: () => _viewMainMapImage(context),
+        onArrange: () => _arrangeNodes(
+          Provider.of<AdventureProvider>(context, listen: false),
+        ),
+        onExportPDF: () => _exportToPDF(context),
+      ),
     );
   }
-}
-// Обновим вызов QuickActionsMenu
-void _showQuickActions(BuildContext context) {
-  showModalBottomSheet(
+
+void _showSetStartEventDialog(BuildContext context) {
+  final provider = Provider.of<AdventureProvider>(context, listen: false);
+  final events = provider.events.values.toList();
+
+  showDialog(
     context: context,
-    builder: (context) => QuickActionsMenu(
-      onAddEvent: () => _showAddEventDialog(context),
-      onAddNPC: () => _showAddNPCDialog(context),
-      onAddCutscene: () => _showAddCutsceneDialog(context),
-      onSetStart: () => _showSetStartEventDialog(context),
-      onViewNPCs: () => _showAllNPCsDialog(context),
-      onViewCutscenes: () => _showAllCutscenesDialog(context),
-      onSetMainMap: () => _setMainMapImage(context),
-      onViewMainMap: () => _viewMainMapImage(context),
-      onArrange: () => _arrangeNodes(Provider.of<AdventureProvider>(context, listen: false)),
-      onExportPDF: () => _exportToPDF(context),
-    ),
-  );
-}
-
-  void _showSetStartEventDialog(BuildContext context) {
-    final provider = Provider.of<AdventureProvider>(context, listen: false);
-    final events = provider.events.values.toList();
-
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Set Start Event'),
-        content: SizedBox(
-          width: 300,
-          child: events.isEmpty
-              ? const Text('No events available')
-              : ListView.builder(
+    builder: (context) => AlertDialog(
+      title: const Text('Set Start Event'),
+      content: SizedBox(
+        width: 300,
+        child: events.isEmpty
+            ? const Text('No events available')
+            : ConstrainedBox( // Ограничиваем высоту
+                constraints: const BoxConstraints(maxHeight: 400),
+                child: ListView.builder(
                   shrinkWrap: true,
                   itemCount: events.length,
                   itemBuilder: (context, index) {
@@ -667,17 +1073,17 @@ void _showQuickActions(BuildContext context) {
                     );
                   },
                 ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-        ],
+              ),
       ),
-    );
-  }
-
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+      ],
+    ),
+  );
+}
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -809,7 +1215,7 @@ void _showQuickActions(BuildContext context) {
                     ),
                   ),
                 );
-              }).toList(),
+              }),
             ],
           ),
         ),
@@ -820,16 +1226,16 @@ void _showQuickActions(BuildContext context) {
           FloatingActionButton(
             heroTag: "Arrange Nodes",
             onPressed: () => _arrangeNodes(provider),
-            child: const Icon(Icons.auto_awesome),
             mini: true,
             tooltip: 'Arrange Nodes',
+            child: const Icon(Icons.auto_awesome),
           ),
           const SizedBox(height: 8),
           FloatingActionButton(
             heroTag: "Quick Actions",
             onPressed: () => _showQuickActions(context),
-            child: const Icon(Icons.menu),
             tooltip: 'Quick Actions',
+            child: const Icon(Icons.menu),
           ),
         ],
       ),
